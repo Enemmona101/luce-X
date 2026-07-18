@@ -6,6 +6,9 @@ on:
     branches:
       - claude/loan-repayment-tracker-android-icox5e
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -34,3 +37,14 @@ jobs:
         with:
           name: loan-tracker-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish APK to a fetchable branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan apk-artifacts
+          git rm -rf . > /dev/null
+          cp build/app/outputs/flutter-apk/app-release.apk ./app-release.apk
+          git add app-release.apk
+          git commit -m "APK build from ${{ github.sha }}"
+          git push -f origin apk-artifacts
