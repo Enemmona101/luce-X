@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transluce-X | Location Value Calculator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>Location Value Calculator</h1>
+    <p>Estimate a plot's value/m&sup2; and total worth from comparable sales.</p>
+  </header>
+
+  <main>
+    <section class="card" id="calculator-card">
+      <h2>Value a Plot</h2>
+      <form id="valuation-form">
+        <label for="locationId">Location</label>
+        <select id="locationId" required></select>
+
+        <label for="plotAreaSqm">Plot Area (m&sup2;)</label>
+        <input type="number" id="plotAreaSqm" min="1" step="0.01" required placeholder="e.g. 600" />
+
+        <label for="titleType">Title Type</label>
+        <select id="titleType">
+          <option value="certificate_of_occupancy">Certificate of Occupancy (C of O)</option>
+          <option value="governors_consent">Governor's Consent</option>
+          <option value="deed_of_assignment" selected>Deed of Assignment</option>
+          <option value="excision">Excision</option>
+          <option value="no_title">No Title</option>
+        </select>
+
+        <label for="frontageType">Frontage</label>
+        <select id="frontageType">
+          <option value="corner">Corner Plot</option>
+          <option value="dual_frontage">Dual Frontage</option>
+          <option value="interior" selected>Interior</option>
+        </select>
+
+        <label for="infrastructureLevel">Infrastructure</label>
+        <select id="infrastructureLevel">
+          <option value="full">Full (tarred road, power, water, drainage)</option>
+          <option value="partial" selected>Partial</option>
+          <option value="basic">Basic</option>
+          <option value="none">None</option>
+        </select>
+
+        <label for="landUse">Land Use</label>
+        <select id="landUse">
+          <option value="residential" selected>Residential</option>
+          <option value="commercial">Commercial</option>
+          <option value="mixed_use">Mixed Use</option>
+          <option value="agricultural">Agricultural</option>
+        </select>
+
+        <button type="submit">Calculate Value</button>
+      </form>
+      <p id="form-error" class="error"></p>
+    </section>
+
+    <section class="card" id="result-card" hidden>
+      <h2>Estimated Value</h2>
+      <div class="result-total" id="result-total"></div>
+      <div class="result-range" id="result-range"></div>
+      <p class="confidence" id="result-confidence"></p>
+
+      <table class="breakdown">
+        <tbody id="result-breakdown"></tbody>
+      </table>
+
+      <h3>Comparable Sales Used</h3>
+      <table class="comparables">
+        <thead>
+          <tr><th>Sale Date</th><th>Raw Price/m&sup2;</th><th>Time-Adjusted Price/m&sup2;</th></tr>
+        </thead>
+        <tbody id="result-comparables"></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="add-comparable-card">
+      <h2>Add a Comparable Sale</h2>
+      <form id="comparable-form">
+        <label for="compLocationId">Location</label>
+        <select id="compLocationId" required></select>
+
+        <label for="salePrice">Sale Price</label>
+        <input type="number" id="salePrice" min="1" step="0.01" required placeholder="e.g. 45000000" />
+
+        <label for="compPlotAreaSqm">Plot Area (m&sup2;)</label>
+        <input type="number" id="compPlotAreaSqm" min="1" step="0.01" required placeholder="e.g. 600" />
+
+        <label for="saleDate">Sale Date</label>
+        <input type="date" id="saleDate" required />
+
+        <button type="submit">Add Sale</button>
+      </form>
+      <p id="comparable-message"></p>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; 2026 Transluce-X. Estimates are informational only and not a formal valuation.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
