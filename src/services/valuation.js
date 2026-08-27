@@ -8,6 +8,37 @@ const CONFIDENCE_LEVELS = [
   { min: 0, label: 'low', rangePct: 0.20 },
 ];
 
+/**
+ * How much each comparable's source is trusted, from 0 (pure hearsay) to 1 (a real,
+ * confirmed transaction). This is what stops a pile of scraped asking prices or unsourced
+ * market commentary from masquerading as strong evidence: it discounts them in the
+ * effective sample size AND caps the confidence label they can ever produce, below.
+ */
+const SOURCE_TRUST_WEIGHTS = {
+  platform_transaction: 1.0, // a deal that actually closed on this platform
+  valuer_verified: 0.9, // confirmed by a licensed valuer/surveyor
+  agent_submitted: 0.6, // agent-reported closed sale, not independently verified
+  listing_asking_price: 0.35, // a live "for sale" asking price, not a completed sale
+  public_estimate_unverified: 0.15, // blog/aggregator/market-commentary figures with no traceable transaction
+};
+
+/** The highest confidence label attainable when the best available source is this trust tier. */
+const CONFIDENCE_CEILING_BY_TRUST = [
+  { minTrust: 0.9, ceiling: 'high' },
+  { minTrust: 0.5, ceiling: 'medium' },
+  { minTrust: 0, ceiling: 'low' },
+];
+
+const CONFIDENCE_ORDER = ['low', 'medium', 'high'];
+
+function sourceTrust(sourceType) {
+  return SOURCE_TRUST_WEIGHTS[sourceType] ?? SOURCE_TRUST_WEIGHTS.agent_submitted;
+}
+
+function confidenceCeilingFor(maxTrust) {
+  return CONFIDENCE_CEILING_BY_TRUST.find((level) => maxTrust >= level.minTrust).ceiling;
+}
+
 function getSetting(key, fallback) {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? Number(row.value) : fallback;
@@ -44,33 +75,70 @@ function timeAdjust(pricePerSqm, saleDate, annualRate) {
 }
 
 /**
- * Derives a location's base rate/m2 from its comparable sales: each sale is normalized
- * to a price/m2, time-adjusted to today, then combined with the median (resistant to
- * one-off distressed or inflated outlier sales).
+ * Derives a location's *baseline* rate/m2 (deed_of_assignment, interior, basic
+ * infrastructure, residential - the multiplier=1.0 case for every factor) from its
+ * comparable sales.
+ *
+ * Each comparable is first stripped of its own title/frontage/infrastructure/land-use
+ * premium or discount (divided by its own combined factor) before being time-adjusted
+ * and combined with the median. This mirrors the "adjustment grid" a valuer actually
+ * uses in the sales comparison approach: comparables are adjusted to a common baseline
+ * so they're apples-to-apples, and valuePlot() then rebuilds the *query's* specific plot
+ * by multiplying that baseline back up by the query's own factors. Skipping this step
+ * double-counts a comparable's characteristics (e.g. a market rate that already reflects
+ * a full-infrastructure C-of-O plot would get that premium applied a second time on top).
+ *
+ * Confidence is driven by a *trust-weighted* sample size, not a raw count: a scraped
+ * asking price or an unsourced "market average" counts for far less than a confirmed
+ * transaction, and a confidence label can never rise above what the best source present
+ * actually earns - so 50 unverified estimates still can't report "high confidence".
  */
 function computeBaseRate(locationId) {
   const sales = db.prepare('SELECT * FROM comparable_sales WHERE location_id = ?').all(locationId);
   const annualRate = getSetting('annual_appreciation_rate', 0.08);
 
   if (sales.length === 0) {
-    return { baseRate: null, sampleSize: 0, confidence: 'none', samples: [] };
+    return { baseRate: null, sampleSize: 0, effectiveSampleSize: 0, confidence: 'none', samples: [], allUnverified: false };
   }
 
   const samples = sales.map((sale) => {
     const rawPricePerSqm = sale.sale_price / sale.plot_area_sqm;
-    const adjustedPricePerSqm = timeAdjust(rawPricePerSqm, sale.sale_date, annualRate);
+    const ownCombinedFactor = FACTOR_CATEGORIES.reduce(
+      (acc, category) => acc * getFactor(category, sale[category]),
+      1.0
+    );
+    const baselinePricePerSqm = rawPricePerSqm / ownCombinedFactor;
+    const adjustedPricePerSqm = timeAdjust(baselinePricePerSqm, sale.sale_date, annualRate);
+    const trust = sourceTrust(sale.source_type);
     return {
       saleId: sale.id,
       saleDate: sale.sale_date,
+      sourceType: sale.source_type,
+      trust,
       rawPricePerSqm,
+      ownCombinedFactor,
       adjustedPricePerSqm,
     };
   });
 
   const baseRate = median(samples.map((s) => s.adjustedPricePerSqm));
-  const confidence = confidenceFor(sales.length).label;
+  const effectiveSampleSize = samples.reduce((sum, s) => sum + s.trust, 0);
+  const maxTrust = Math.max(...samples.map((s) => s.trust));
 
-  return { baseRate, sampleSize: sales.length, confidence, samples };
+  const sizeLabel = confidenceFor(effectiveSampleSize).label;
+  const ceiling = confidenceCeilingFor(maxTrust);
+  const confidence = CONFIDENCE_ORDER[Math.min(CONFIDENCE_ORDER.indexOf(sizeLabel), CONFIDENCE_ORDER.indexOf(ceiling))];
+
+  const allUnverified = samples.every((s) => s.trust <= SOURCE_TRUST_WEIGHTS.listing_asking_price);
+
+  return {
+    baseRate,
+    sampleSize: sales.length,
+    effectiveSampleSize: round2(effectiveSampleSize),
+    confidence,
+    samples,
+    allUnverified,
+  };
 }
 
 /**
@@ -86,7 +154,7 @@ function valuePlot({ locationId, plotAreaSqm, titleType, frontageType, infrastru
   const location = db.prepare('SELECT * FROM locations WHERE id = ?').get(locationId);
   if (!location) throw new Error(`Location ${locationId} not found`);
 
-  const { baseRate, sampleSize, confidence, samples } = computeBaseRate(locationId);
+  const { baseRate, sampleSize, effectiveSampleSize, confidence, samples, allUnverified } = computeBaseRate(locationId);
   if (baseRate === null) {
     throw new Error(`No comparable sales recorded for location ${locationId} yet`);
   }
@@ -105,7 +173,7 @@ function valuePlot({ locationId, plotAreaSqm, titleType, frontageType, infrastru
 
   const valuePerSqm = baseRate * combinedFactor;
   const totalValue = valuePerSqm * plotAreaSqm;
-  const rangePct = confidenceFor(sampleSize).rangePct;
+  const rangePct = confidenceFor(effectiveSampleSize).rangePct;
 
   return {
     location: { id: location.id, name: location.name, city: location.city, state: location.state },
@@ -122,11 +190,17 @@ function valuePlot({ locationId, plotAreaSqm, titleType, frontageType, infrastru
     },
     confidence,
     sampleSize,
+    effectiveSampleSize,
+    allUnverified,
+    warning: allUnverified
+      ? 'Every comparable behind this estimate is an unverified market estimate or asking price, not a confirmed sale. Treat this as a rough starting point only.'
+      : null,
     comparablesUsed: samples.map((s) => ({
       saleId: s.saleId,
       saleDate: s.saleDate,
+      sourceType: s.sourceType,
       rawPricePerSqm: round2(s.rawPricePerSqm),
-      adjustedPricePerSqm: round2(s.adjustedPricePerSqm),
+      baselineAdjustedPricePerSqm: round2(s.adjustedPricePerSqm),
     })),
   };
 }
@@ -140,6 +214,7 @@ function round4(n) {
 
 module.exports = {
   FACTOR_CATEGORIES,
+  SOURCE_TRUST_WEIGHTS,
   computeBaseRate,
   valuePlot,
   getFactor,

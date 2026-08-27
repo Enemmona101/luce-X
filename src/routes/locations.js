@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../db');
-const { computeBaseRate } = require('../services/valuation');
+const { computeBaseRate, SOURCE_TRUST_WEIGHTS } = require('../services/valuation');
 
 const router = express.Router();
 
@@ -8,8 +8,8 @@ const router = express.Router();
 router.get('/', (req, res) => {
   const locations = db.prepare('SELECT * FROM locations ORDER BY name').all();
   const withRates = locations.map((location) => {
-    const { baseRate, sampleSize, confidence } = computeBaseRate(location.id);
-    return { ...location, baseRatePerSqm: baseRate, sampleSize, confidence };
+    const { baseRate, sampleSize, effectiveSampleSize, confidence, allUnverified } = computeBaseRate(location.id);
+    return { ...location, baseRatePerSqm: baseRate, sampleSize, effectiveSampleSize, confidence, allUnverified };
   });
   res.json(withRates);
 });
@@ -31,8 +31,8 @@ router.post('/', (req, res) => {
 router.get('/:id', (req, res) => {
   const location = db.prepare('SELECT * FROM locations WHERE id = ?').get(req.params.id);
   if (!location) return res.status(404).json({ error: 'Location not found' });
-  const { baseRate, sampleSize, confidence } = computeBaseRate(location.id);
-  res.json({ ...location, baseRatePerSqm: baseRate, sampleSize, confidence });
+  const { baseRate, sampleSize, effectiveSampleSize, confidence, allUnverified } = computeBaseRate(location.id);
+  res.json({ ...location, baseRatePerSqm: baseRate, sampleSize, effectiveSampleSize, confidence, allUnverified });
 });
 
 // GET /api/locations/:id/comparables - list comparable sales for a location
@@ -57,17 +57,25 @@ router.post('/:id/comparables', (req, res) => {
     infrastructure_level,
     land_use,
     source,
+    source_type,
   } = req.body;
 
   if (!sale_price || !plot_area_sqm || !sale_date) {
     return res.status(400).json({ error: 'sale_price, plot_area_sqm and sale_date are required' });
   }
 
+  const resolvedSourceType = source_type || 'agent_submitted';
+  if (!Object.prototype.hasOwnProperty.call(SOURCE_TRUST_WEIGHTS, resolvedSourceType)) {
+    return res.status(400).json({
+      error: `source_type must be one of: ${Object.keys(SOURCE_TRUST_WEIGHTS).join(', ')}`,
+    });
+  }
+
   const result = db
     .prepare(
       `INSERT INTO comparable_sales
-        (location_id, sale_price, plot_area_sqm, sale_date, title_type, frontage_type, infrastructure_level, land_use, source)
-       VALUES (@location_id, @sale_price, @plot_area_sqm, @sale_date, @title_type, @frontage_type, @infrastructure_level, @land_use, @source)`
+        (location_id, sale_price, plot_area_sqm, sale_date, title_type, frontage_type, infrastructure_level, land_use, source, source_type)
+       VALUES (@location_id, @sale_price, @plot_area_sqm, @sale_date, @title_type, @frontage_type, @infrastructure_level, @land_use, @source, @source_type)`
     )
     .run({
       location_id: location.id,
@@ -79,6 +87,7 @@ router.post('/:id/comparables', (req, res) => {
       infrastructure_level: infrastructure_level || 'basic',
       land_use: land_use || 'residential',
       source: source || null,
+      source_type: resolvedSourceType,
     });
 
   const sale = db.prepare('SELECT * FROM comparable_sales WHERE id = ?').get(result.lastInsertRowid);

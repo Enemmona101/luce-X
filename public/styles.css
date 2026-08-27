@@ -61,6 +61,26 @@ button:hover { background-color: #0f5540; }
 
 .error { color: #b3261e; font-size: 0.9rem; }
 
+.warning-banner {
+  background: #fff4e5;
+  border: 1px solid #f0c36d;
+  color: #7a4a00;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 0.88rem;
+}
+
+.source-tag {
+  font-size: 0.75rem;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #eee;
+  color: #555;
+  white-space: nowrap;
+}
+.source-tag.trusted { background: #e3f2e8; color: #1b5e2c; }
+.source-tag.unverified { background: #fff4e5; color: #7a4a00; }
+
 .result-total {
   font-size: 1.8rem;
   font-weight: bold;

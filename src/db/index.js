@@ -48,4 +48,14 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_comparable_sales_location ON comparable_sales(location_id);
 `);
 
+// source_type was added after the initial schema; migrate existing databases in place.
+const hasSourceType = db
+  .prepare("SELECT 1 FROM pragma_table_info('comparable_sales') WHERE name = 'source_type'")
+  .get();
+if (!hasSourceType) {
+  db.exec(`
+    ALTER TABLE comparable_sales ADD COLUMN source_type TEXT NOT NULL DEFAULT 'agent_submitted';
+  `);
+}
+
 module.exports = db;

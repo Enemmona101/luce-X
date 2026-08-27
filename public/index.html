@@ -61,6 +61,7 @@
 
     <section class="card" id="result-card" hidden>
       <h2>Estimated Value</h2>
+      <p class="warning-banner" id="result-warning" hidden></p>
       <div class="result-total" id="result-total"></div>
       <div class="result-range" id="result-range"></div>
       <p class="confidence" id="result-confidence"></p>
@@ -72,7 +73,7 @@
       <h3>Comparable Sales Used</h3>
       <table class="comparables">
         <thead>
-          <tr><th>Sale Date</th><th>Raw Price/m&sup2;</th><th>Time-Adjusted Price/m&sup2;</th></tr>
+          <tr><th>Sale Date</th><th>Source</th><th>Raw Price/m&sup2;</th><th>Baseline Price/m&sup2;</th></tr>
         </thead>
         <tbody id="result-comparables"></tbody>
       </table>
@@ -93,9 +94,23 @@
         <label for="saleDate">Sale Date</label>
         <input type="date" id="saleDate" required />
 
+        <label for="sourceType">Source Type</label>
+        <select id="sourceType">
+          <option value="platform_transaction">Platform Transaction (closed on Transluce-X)</option>
+          <option value="valuer_verified">Verified by a Licensed Valuer</option>
+          <option value="agent_submitted" selected>Agent-Submitted Closed Sale</option>
+          <option value="listing_asking_price">Listing Asking Price (not yet sold)</option>
+          <option value="public_estimate_unverified">Public Market Estimate (unverified)</option>
+        </select>
+
         <button type="submit">Add Sale</button>
       </form>
       <p id="comparable-message"></p>
+    </section>
+
+    <section class="card" id="accuracy-card">
+      <h2>Measured Accuracy</h2>
+      <p id="accuracy-content">Loading...</p>
     </section>
   </main>
 

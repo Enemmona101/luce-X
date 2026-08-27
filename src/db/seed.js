@@ -48,8 +48,8 @@ const insertLocation = db.prepare(`
 
 const insertSale = db.prepare(`
   INSERT INTO comparable_sales
-    (location_id, sale_price, plot_area_sqm, sale_date, title_type, frontage_type, infrastructure_level, land_use, source)
-  VALUES (@location_id, @sale_price, @plot_area_sqm, @sale_date, @title_type, @frontage_type, @infrastructure_level, @land_use, @source)
+    (location_id, sale_price, plot_area_sqm, sale_date, title_type, frontage_type, infrastructure_level, land_use, source, source_type)
+  VALUES (@location_id, @sale_price, @plot_area_sqm, @sale_date, @title_type, @frontage_type, @infrastructure_level, @land_use, @source, @source_type)
 `);
 
 const seed = db.transaction(() => {
@@ -68,19 +68,37 @@ const seed = db.transaction(() => {
   const lekki = insertLocation.run('Lekki Phase 1', 'Lagos', 'Lagos');
   const ajah = insertLocation.run('Ajah', 'Lagos', 'Lagos');
 
+  // Abuja: Wuse 2 and Maitama get ONE illustrative unverified estimate each, sourced from
+  // public web search (Aug 2026) - see source field. These are NOT confirmed transactions;
+  // source_type: 'public_estimate_unverified' keeps the app honest about that (low confidence,
+  // wide range, visible warning) until real comparable sales replace them. Asokoro, Jabi and
+  // Mabushi are added with zero comparables deliberately: search turned up only whole-property
+  // or ambiguous-unit figures for them, and inventing a plot size to force a rate would be
+  // fabricating data rather than reporting it - they wait for real entries instead.
+  const wuse2 = insertLocation.run('Wuse 2', 'Abuja', 'FCT');
+  const maitama = insertLocation.run('Maitama', 'Abuja', 'FCT');
+  insertLocation.run('Asokoro', 'Abuja', 'FCT');
+  insertLocation.run('Jabi', 'Abuja', 'FCT');
+  insertLocation.run('Mabushi', 'Abuja', 'FCT');
+
   const sampleSales = [
-    { location_id: lekki.lastInsertRowid, sale_price: 45000000, plot_area_sqm: 650, sale_date: '2025-03-10', title_type: 'certificate_of_occupancy', frontage_type: 'corner', infrastructure_level: 'full', land_use: 'residential', source: 'agent_listing' },
-    { location_id: lekki.lastInsertRowid, sale_price: 38000000, plot_area_sqm: 600, sale_date: '2025-06-22', title_type: 'certificate_of_occupancy', frontage_type: 'interior', infrastructure_level: 'full', land_use: 'residential', source: 'agent_listing' },
-    { location_id: lekki.lastInsertRowid, sale_price: 41500000, plot_area_sqm: 620, sale_date: '2024-11-05', title_type: 'governors_consent', frontage_type: 'interior', infrastructure_level: 'partial', land_use: 'residential', source: 'valuer_record' },
-    { location_id: ajah.lastInsertRowid, sale_price: 18000000, plot_area_sqm: 600, sale_date: '2025-05-15', title_type: 'deed_of_assignment', frontage_type: 'interior', infrastructure_level: 'partial', land_use: 'residential', source: 'agent_listing' },
-    { location_id: ajah.lastInsertRowid, sale_price: 21000000, plot_area_sqm: 650, sale_date: '2025-08-01', title_type: 'deed_of_assignment', frontage_type: 'corner', infrastructure_level: 'basic', land_use: 'residential', source: 'agent_listing' },
+    { location_id: lekki.lastInsertRowid, sale_price: 45000000, plot_area_sqm: 650, sale_date: '2025-03-10', title_type: 'certificate_of_occupancy', frontage_type: 'corner', infrastructure_level: 'full', land_use: 'residential', source: 'agent_listing', source_type: 'agent_submitted' },
+    { location_id: lekki.lastInsertRowid, sale_price: 38000000, plot_area_sqm: 600, sale_date: '2025-06-22', title_type: 'certificate_of_occupancy', frontage_type: 'interior', infrastructure_level: 'full', land_use: 'residential', source: 'agent_listing', source_type: 'agent_submitted' },
+    { location_id: lekki.lastInsertRowid, sale_price: 41500000, plot_area_sqm: 620, sale_date: '2024-11-05', title_type: 'governors_consent', frontage_type: 'interior', infrastructure_level: 'partial', land_use: 'residential', source: 'valuer_record', source_type: 'valuer_verified' },
+    { location_id: ajah.lastInsertRowid, sale_price: 18000000, plot_area_sqm: 600, sale_date: '2025-05-15', title_type: 'deed_of_assignment', frontage_type: 'interior', infrastructure_level: 'partial', land_use: 'residential', source: 'agent_listing', source_type: 'agent_submitted' },
+    { location_id: ajah.lastInsertRowid, sale_price: 21000000, plot_area_sqm: 650, sale_date: '2025-08-01', title_type: 'deed_of_assignment', frontage_type: 'corner', infrastructure_level: 'basic', land_use: 'residential', source: 'agent_listing', source_type: 'agent_submitted' },
+
+    // plot_area_sqm: 1 so sale_price stores the per-sqm rate directly - the source quoted
+    // a rate, not a specific plot, and inventing a plot size would misrepresent that.
+    { location_id: wuse2.lastInsertRowid, sale_price: 2500000, plot_area_sqm: 1, sale_date: '2026-08-27', title_type: 'certificate_of_occupancy', frontage_type: 'interior', infrastructure_level: 'full', land_use: 'residential', source: 'Public web market commentary (PropertyPro/aggregator sites), accessed Aug 2026 - unverified, not a confirmed transaction', source_type: 'public_estimate_unverified' },
+    { location_id: maitama.lastInsertRowid, sale_price: 1800000, plot_area_sqm: 1, sale_date: '2026-08-27', title_type: 'certificate_of_occupancy', frontage_type: 'interior', infrastructure_level: 'full', land_use: 'residential', source: 'Public web market commentary (PropertyPro/aggregator sites), accessed Aug 2026 - unverified, not a confirmed transaction', source_type: 'public_estimate_unverified' },
   ];
 
   for (const sale of sampleSales) {
     insertSale.run(sale);
   }
 
-  return { skippedSampleData: false, locations: 2, sales: sampleSales.length };
+  return { skippedSampleData: false, locations: 7, sales: sampleSales.length };
 });
 
 if (require.main === module) {
